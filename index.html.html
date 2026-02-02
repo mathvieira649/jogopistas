@@ -1,0 +1,353 @@
+<!DOCTYPE html>
+<html lang="pt-br">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Duelo dos 100 Esportes - Última Chance</title>
+    <style>
+        :root { --blue: #1e3799; --green: #27ae60; --red: #eb4d4b; --orange: #f39c12; --bg: #0a192f; }
+        body { font-family: 'Segoe UI', sans-serif; background: var(--bg); margin: 0; min-height: 100vh; display: flex; justify-content: center; align-items: center; color: #333; }
+        
+        .header { position: fixed; top: 0; width: 100%; background: #fff; padding: 10px 0; display: none; flex-direction: column; align-items: center; z-index: 1000; box-shadow: 0 4px 15px rgba(0,0,0,0.3); border-bottom: 5px solid var(--blue); }
+        .scores-container { display: flex; justify-content: center; gap: 8px; width: 95%; max-width: 900px; margin-bottom: 5px; flex-wrap: wrap; }
+        .score-box { padding: 8px; border-radius: 8px; color: white; min-width: 85px; text-align: center; font-size: 0.8em; transition: 0.4s; opacity: 0.3; transform: scale(0.85); flex: 1; }
+        .score-box.active { opacity: 1; transform: scale(1.05); box-shadow: 0 0 15px rgba(255,215,0,0.5); border: 2px solid gold; }
+        
+        .card { background: white; width: 92%; max-width: 600px; padding: 30px; border-radius: 20px; box-shadow: 0 15px 35px rgba(0,0,0,0.5); text-align: center; margin-top: 20px; box-sizing: border-box; }
+        
+        .team-inputs-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 15px; margin: 20px 0; width: 100%; }
+        .team-inputs-grid input:last-child:nth-child(odd) { grid-column: span 2; width: 50%; justify-self: center; }
+
+        input, select { width: 100%; padding: 12px; border: 2px solid #ddd; border-radius: 10px; font-size: 1em; box-sizing: border-box; outline: none; }
+        input { text-transform: uppercase; text-align: center; font-weight: bold; }
+        
+        .rules-box { text-align: left; background: #f1f4f8; padding: 15px; border-radius: 12px; font-size: 0.85em; border-left: 5px solid var(--blue); margin-bottom: 25px; }
+        .btn-main { background: var(--blue); color: white; border: none; padding: 18px; border-radius: 35px; font-size: 1.1em; cursor: pointer; width: 100%; font-weight: bold; margin-top: 10px; transition: 0.3s; }
+        
+        .pista-item { background: #e1e8f0; padding: 14px; border-radius: 10px; font-weight: bold; margin-bottom: 10px; border-left: 5px solid var(--blue); color: #1e3799; text-align: left; animation: slideIn 0.4s ease-out; }
+        .options-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: 15px; }
+        .opt-btn { padding: 15px; border: 2px solid #ddd; border-radius: 12px; background: white; cursor: pointer; font-weight: bold; font-size: 0.95em; transition: 0.2s; }
+        .opt-btn.correct { background: var(--green) !important; color: white; border-color: var(--green); }
+        .opt-btn.wrong { background: var(--red) !important; color: white; opacity: 0.4; cursor: not-allowed; }
+        
+        #feedback-msg { font-weight: bold; margin-bottom: 10px; height: 24px; font-size: 1.1em; }
+        .btn-skip { background: #95a5a6; color: white; border: none; padding: 12px; border-radius: 10px; margin-top: 20px; cursor: pointer; width: 100%; font-weight: bold; }
+        
+        @keyframes slideIn { from { opacity: 0; transform: translateX(-20px); } to { opacity: 1; transform: translateX(0); } }
+    </style>
+</head>
+<body>
+
+<div class="header" id="status-bar">
+    <div class="scores-container" id="scores-wrapper"></div>
+    <div id="turn-indicator" style="font-weight: bold; color: var(--blue); margin-top: 5px;"></div>
+</div>
+
+<div class="card" id="start-screen">
+    <h1 style="margin:0">🏆 JOGO DAS PISTAS</h1>
+    <div class="rules-box">
+        • <b>Fase 1:</b> Digite a resposta. Cada erro abre uma nova pista.<br>
+        • <b>Fase 2:</b> Se todos errarem a escrita, surgem as opções.<br>
+        • <b>Duelo:</b> Se uma equipe errar a opção, a vez passa para a próxima!
+    </div>
+    
+    <div style="display: flex; gap: 15px; justify-content: center; margin-bottom: 10px;">
+        <div style="flex: 1;"><label>EQUIPES</label>
+            <select id="team-count" onchange="adjustTeamInputs()">
+                <option value="2">2 Equipes</option>
+                <option value="3" selected>3 Equipes</option>
+                <option value="4">4 Equipes</option>
+            </select>
+        </div>
+        <div style="flex: 1;"><label>META</label>
+            <select id="win-goal">
+                <option value="100">100 pts</option>
+                <option value="200">200 pts</option>
+                <option value="300" selected>300 pts</option>
+            </select>
+        </div>
+    </div>
+
+    <div id="team-inputs-container" class="team-inputs-grid"></div>
+    <button class="btn-main" onclick="startGame()">COMEÇAR JOGO</button>
+</div>
+
+<div class="card" id="game-screen" style="display: none;">
+    <div id="feedback-msg"></div>
+    <div id="info-pista" style="font-weight: bold; color: #666; margin-bottom: 15px;"></div>
+    <div id="pistas-list"></div>
+
+    <div id="write-area">
+        <input type="text" id="answer-input" placeholder="Sua resposta..." autocomplete="off">
+        <button class="btn-main" onclick="handleWriteAnswer()">ENVIAR</button>
+    </div>
+
+    <div class="options-grid" id="options" style="display: none;"></div>
+    <button id="skip-button" class="btn-skip" onclick="passarVez()">PULAR VEZ (+ PISTA)</button>
+</div>
+
+<div class="card" id="end-screen" style="display: none;">
+    <h1 id="winner-text"></h1>
+    <button class="btn-main" onclick="location.reload()">JOGAR NOVAMENTE</button>
+</div>
+
+<script>
+    const allQuestions = [
+        { p: ["Jogado com os pés", "Tem goleiro", "Copa do Mundo"], ans: "Futebol" },
+        { p: ["Cesta de 3 pontos", "NBA", "Usa as mãos e dribles"], ans: "Basquetebol" },
+        { p: ["Rede alta", "Pode dar 3 toques", "Tem o líbero"], ans: "Voleibol" },
+        { p: ["Raquete e bola amarela", "Guga Kuerten", "Saibro"], ans: "Tênis" },
+        { p: ["Piscina", "Estilo Borboleta", "Touca e óculos"], ans: "Natação" },
+        { p: ["Carros velozes", "Ayrton Senna", "Grandes Prêmios"], ans: "Automobilismo" },
+        { p: ["Usa quimono", "Faixa preta", "Caminho suave japonês"], ans: "Judô" },
+        { p: ["Oceano", "Ondas", "Prancha na água"], ans: "Surfe" },
+        { p: ["Prancha com rodas", "Pistas half-pipe", "Manobras e corrimão"], ans: "Skate" },
+        { p: ["Duas rodas", "Pedalar", "Capacete e selim"], ans: "Ciclismo" },
+        { p: ["Ringue", "Nocaute", "Luta com luvas"], ans: "Boxe" },
+        { p: ["Bola oval", "Touchdown", "Super Bowl"], ans: "Futebol Americano" },
+        { p: ["Arco e flecha", "Alvo", "Mira de precisão"], ans: "Tiro com Arco" },
+        { p: ["Cavalos", "Obstáculos na arena", "Montaria"], ans: "Hipismo" },
+        { p: ["Barco", "Lagoa", "Uso de remos"], ans: "Remo" },
+        { p: ["Pingue-pongue", "Mesa dividida", "Raquete pequena"], ans: "Tênis de Mesa" },
+        { p: ["Neve", "Montanha fria", "Prancha larga"], ans: "Snowboard" },
+        { p: ["Espada e máscara", "Toque eletrônico", "Florete ou sabre"], ans: "Esgrima" },
+        { p: ["Pista de corrida", "Maratona", "Lançamentos e velocidade"], ans: "Atletismo" },
+        { p: ["Pinos", "Strike", "Bola pesada com furos"], ans: "Boliche" },
+        { p: ["Luta tailandesa", "Oito membros", "Cotoveladas e canelas"], ans: "Muay Thai" },
+        { p: ["Peteca e raquete", "Pena de ganso", "Rede alta"], ans: "Badminton" },
+        { p: ["Campo com buracos", "Taco", "Hole in one"], ans: "Golfe" },
+        { p: ["Queda livre", "Paraquedas", "Saltar do avião"], ans: "Paraquedismo" },
+        { p: ["Acrobacias no solo", "Mesa de saltos", "Argolas e cavalo de pau"], ans: "Ginástica Artística" },
+        { p: ["Barco no mar", "Regata", "Vento e velas"], ans: "Vela" },
+        { p: ["Gols com a mão", "Área circular", "Passes rápidos no ginásio"], ans: "Handebol" },
+        { p: ["Finalização no chão", "Arte suave", "Sem socos ou chutes"], ans: "Jiu-Jitsu" },
+        { p: ["Água e remos", "Corredeiras", "Caiaque"], ans: "Canoagem" },
+        { p: ["Disco no piso frio", "Lâminas nos pés", "NHL"], ans: "Hóquei no Gelo" },
+        { p: ["Asfalto", "Rodas em linha", "Equilíbrio deslizando"], ans: "Patinação" },
+        { p: ["Areia e sol", "Duplas ao ar livre", "Rede e manchetes"], ans: "Vôlei de Praia" },
+        { p: ["Bastão e luva", "EUA", "Home Run"], ans: "Beisebol" },
+        { p: ["Paredão vertical", "Corda e mosquetão", "Subida manual"], ans: "Escalada" },
+        { p: ["Artes marciais mistas", "Octógono", "Combate total"], ans: "MMA" },
+        { p: ["All Blacks", "Haka", "Bola oval sem armadura"], ans: "Rugby" },
+        { p: ["Taco e bolas coloridas", "Caçapa", "Mesa de feltro verde"], ans: "Sinuca" },
+        { p: ["Alvo na parede", "Seta", "Lançamento de precisão"], ans: "Dardos" },
+        { p: ["Cilindro de oxigênio", "Corais", "Exploração submarina"], ans: "Mergulho" },
+        { p: ["Mochila", "Natureza", "Caminhada de longa distância"], ans: "Treking" },
+        { p: ["Pedras e vassouras", "Alvo no gelo", "Estratégia gelada"], ans: "Curling" },
+        { p: ["Natação, bike e corrida", "Ironman", "Prova de resistência"], ans: "Triatlo" },
+        { p: ["Pipa gigante", "Prancha", "Vento impulsionando na água"], ans: "Kitesurfe" },
+        { p: ["Barra e anilhas", "Levantamento de peso", "Força bruta"], ans: "Halterofilismo" },
+        { p: ["Fitas e arcos", "Graciosidade", "Dança com aparelhos"], ans: "Ginástica Rítmica" },
+        { p: ["Barco motorizado", "Velocidade na água", "Lancha"], ans: "Motonáutica" },
+        { p: ["Bússola e mapa", "Encontrar postos", "Esporte na floresta"], ans: "Orientação" },
+        { p: ["Dança no gelo", "Piruetas", "Lâminas e música"], ans: "Patinação Artística" },
+        { p: ["Pés e rede", "Ginga na areia", "Tocar a bola sem as mãos"], ans: "Futevôlei" },
+        { p: ["Corda elástica", "Saltar de pontes", "Adrenalina extrema"], ans: "Bungee Jumping" },
+        { p: ["Tapete circular", "Derrubar oponente", "Estilo Greco-Romano"], ans: "Wrestling" },
+        { p: ["Tabuleiro 8x8", "Xeque-mate", "Torre, Bispo e Cavalo"], ans: "Xadrez" },
+        { p: ["Ar comprimido", "Alvo de papel", "Silêncio e mira fixa"], ans: "Tiro Esportivo" },
+        { p: ["Lagoas calmas", "Remador", "Embarcação muito estreita"], ans: "Canoagem de Velocidade" },
+        { p: ["Obstáculos com água", "Corrida de média distância", "Fosso na pista"], ans: "Steeplechase" },
+        { p: ["Veículo pequeno", "Pista de asfalto", "Escola para a F1"], ans: "Kart" },
+        { p: ["Taco longo montado", "Cavalos", "Gols no campo"], ans: "Polo" },
+        { p: ["Voo humano", "Traje de morcego", "Base Jump"], ans: "Wingsuit" },
+        { p: ["Trenó veloz", "Canal de gelo", "Equipes de 2 ou 4"], ans: "Bobsled" },
+        { p: ["Trampolim na piscina", "Acrobacia no ar", "Entrada na água"], ans: "Saltos Ornamentais" },
+        { p: ["Disco de plástico", "Sem contato", "Lançamento em equipe"], ans: "Ultimate Frisbee" },
+        { p: ["Taco com rede na ponta", "Canadá", "Bola carregada no taco"], ans: "Lacrosse" },
+        { p: ["Prancha e remo", "Equilíbrio em pé", "Águas paradas"], ans: "Stand Up Paddle" },
+        { p: ["Defesa pessoal russa", "Jaqueta e calções", "Arremessos e chaves"], ans: "Sambo" },
+        { p: ["Gols na piscina", "Toucas numeradas", "Natação com contato"], ans: "Polo Aquático" },
+        { p: ["Hipódromo", "Jóquei", "Corrida de cavalos"], ans: "Turfe" },
+        { p: ["Bicicleta em trilhos", "Descida íngreme", "MTB radical"], ans: "Downhill" },
+        { p: ["Mastro flexível", "Ultrapassar o sarrafo", "Impulso vertical"], ans: "Salto com Vara" },
+        { p: ["Esfera de metal", "Lançar para longe", "Atletismo de campo"], ans: "Arremesso de Peso" },
+        { p: ["Chutes potentes", "Coreia do Sul", "Usa-se o Dobok"], ans: "Taekwondo" },
+        { p: ["Raquete com furos", "Paredes de vidro", "Jogado em duplas"], ans: "Padel" },
+        { p: ["Trenó individual", "Deitado de costas", "Gelo"], ans: "Luge" },
+        { p: ["Ginásio", "5 contra 5", "Bola mais pesada que no campo"], ans: "Futsal" },
+        { p: ["Bolas de metal", "Lançar perto do bolim", "Tradição francesa"], ans: "Petanca" },
+        { p: ["Esqui e tiro", "Neve e carabina", "Resistência física"], ans: "Biatlo" },
+        { p: ["Montanha de neve", "Bastões de apoio", "Descida em zigue-zague"], ans: "Esqui" },
+        { p: ["Paredadas e borracha", "Raquete de cordas", "Espaço fechado"], ans: "Squash" },
+        { p: ["Espada de bambu", "Japão", "Armadura de proteção"], ans: "Kendo" },
+        { p: ["Elegância montada", "Cavalos e música", "Passos coordenados"], ans: "Adestramento" },
+        { p: ["Everest", "Escalar montanhas", "Cumes gelados"], ans: "Alpinismo" },
+        { p: ["Planar no céu", "Sem motor", "Correntes de ar térmicas"], ans: "Voo Livre" },
+        { p: ["Fita de nylon", "Equilíbrio", "Andar sobre a fita"], ans: "Slackline" },
+        { p: ["Campo oval gigante", "Austrália", "Muitos chutes"], ans: "Futebol Australiano" },
+        { p: ["Wicket e taco", "Índia e Reino Unido", "Partidas longas"], ans: "Críquete" },
+        { p: ["Artes marciais", "China", "Estilos de animais"], ans: "Kung Fu" },
+        { p: ["Objeto pontiagudo", "Lançamento no campo", "Atletismo"], ans: "Lançamento de Dardo" },
+        { p: ["Fosbury Flop", "Passar por cima da barra", "Queda no colchão"], ans: "Salto em Altura" },
+        { p: ["Coreografia aquática", "Música e fôlego", "Piscina sincronizada"], ans: "Nado Sincronizado" },
+        { p: ["Neve e cães", "Alasca", "Trenó puxado"], ans: "Mushing" },
+        { p: ["Virar pneus", "Puxar caminhões", "Força sobre-humana"], ans: "Strongman" },
+        { p: ["Caixa de areia", "Corrida e impulso", "Voo horizontal"], ans: "Salto em Comprimento" },
+        { p: ["Peso pesado", "Japão", "Empurrar para fora do círculo"], ans: "Sumô" },
+        { p: ["Cadeira de rodas", "Cesta", "Paralímpico"], ans: "Basquete sobre Rodas" },
+        { p: ["Espingarda", "Disparo em pratos", "Reação rápida"], ans: "Tiro ao Prato" },
+        { p: ["Bicicleta pequena", "Rampas e manobras", "Circuito acrobático"], ans: "BMX" },
+        { p: ["Deslocação urbana", "Saltar muros", "Fluidez e saltos"], ans: "Parkour" },
+        { p: ["Sem oxigênio", "Profundidade", "Prender a respiração"], ans: "Apneia" },
+        { p: ["Cartas e apostas", "Blefe e estratégia", "All-in"], ans: "Poker" },
+        { p: ["Taco em J", "Não é no gelo", "Onze jogadores"], ans: "Hóquei sobre Grama" },
+        { p: ["Dança urbana", "Jogos Olímpicos", "Batalhas de B-boys"], ans: "Breaking" }
+    ];
+
+    let scores = [], teamNames = [], numTeams = 3, turn = 0, currentIdx = 0, pistasAbertas = 1, gamePool = [], startingTeamOfQuestion = 0, scoreLimit = 300, errosNaRodada = 0, opcModo = false;
+    const teamColors = ["#8e44ad", "#2c3e50", "#d35400", "#c0392b"];
+
+    function adjustTeamInputs() {
+        const count = parseInt(document.getElementById("team-count").value);
+        const container = document.getElementById("team-inputs-container");
+        container.innerHTML = "";
+        for(let i=0; i<count; i++) container.innerHTML += `<input type="text" id="t${i}-in" placeholder="Equipe ${i+1}">`;
+    }
+
+    function startGame() {
+        numTeams = parseInt(document.getElementById("team-count").value);
+        scoreLimit = parseInt(document.getElementById("win-goal").value);
+        scores = new Array(numTeams).fill(0);
+        teamNames = [];
+        const wrapper = document.getElementById("scores-wrapper");
+        wrapper.innerHTML = "";
+        for(let i=0; i<numTeams; i++) {
+            let val = document.getElementById(`t${i}-in`).value.trim().toUpperCase() || `EQ ${i+1}`;
+            teamNames.push(val);
+            wrapper.innerHTML += `<div class="score-box" id="box${i}" style="background:${teamColors[i]}"><span id="n${i}">${val}</span><br><b id="s${i}">0</b></div>`;
+        }
+        startingTeamOfQuestion = Math.floor(Math.random() * numTeams);
+        gamePool = [...allQuestions].sort(() => Math.random() - 0.5);
+        document.getElementById("start-screen").style.display = "none";
+        document.getElementById("game-screen").style.display = "block";
+        document.getElementById("status-bar").style.display = "flex";
+        startQuestion();
+    }
+
+    function startQuestion() {
+        if(scores.some(s => s >= scoreLimit)) return showEnd();
+        turn = startingTeamOfQuestion;
+        pistasAbertas = 1;
+        errosNaRodada = 0;
+        opcModo = false;
+        document.getElementById("answer-input").value = "";
+        document.getElementById("pistas-list").innerHTML = `<div class="pista-item">1ª PISTA: ${gamePool[currentIdx].p[0]}</div>`;
+        document.getElementById("skip-button").style.display = "block";
+        updateModality();
+        updateUI();
+    }
+
+    function updateModality() {
+        const isFaseOpcoes = (errosNaRodada >= numTeams - 1);
+        
+        if(isFaseOpcoes) {
+            if(!opcModo) {
+                opcModo = true;
+                document.getElementById("write-area").style.display = "none";
+                document.getElementById("skip-button").style.display = "none";
+                const optGrid = document.getElementById("options");
+                optGrid.style.display = "grid";
+                optGrid.innerHTML = "";
+                let choices = [gamePool[currentIdx].ans];
+                while(choices.length < 4) {
+                    let f = allQuestions[Math.floor(Math.random()*allQuestions.length)].ans;
+                    if(!choices.includes(f)) choices.push(f);
+                }
+                choices.sort(() => Math.random() - 0.5).forEach(c => {
+                    const b = document.createElement("button");
+                    b.className = "opt-btn";
+                    b.innerText = c;
+                    b.onclick = () => checkButton(c, b);
+                    optGrid.appendChild(b);
+                });
+            }
+        } else {
+            document.getElementById("write-area").style.display = "block";
+            document.getElementById("options").style.display = "none";
+        }
+    }
+
+    function handleWriteAnswer() {
+        const user = document.getElementById("answer-input").value.trim().toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+        const correct = gamePool[currentIdx].ans.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+        if(user === correct) success(); else passarVez("❌ ERRADO!");
+    }
+
+    function checkButton(choice, btn) {
+        if(choice === gamePool[currentIdx].ans) {
+            btn.classList.add("correct");
+            success();
+        } else {
+            btn.classList.add("wrong");
+            btn.disabled = true;
+            // No modo opções, se errar, a vez passa para o próximo tentar os botões que sobraram
+            passarVez("❌ OPÇÃO ERRADA!");
+        }
+    }
+
+    function passarVez(msg = "⏭️ PRÓXIMA EQUIPE") {
+        document.getElementById("feedback-msg").innerText = msg;
+        document.getElementById("feedback-msg").style.color = "var(--red)";
+        
+        errosNaRodada++;
+        
+        // Verifica se ainda existem botões disponíveis para serem clicados (além do correto)
+        const botoesErrados = document.querySelectorAll(".opt-btn.wrong").length;
+        
+        if(errosNaRodada < (numTeams + 3) && botoesErrados < 3) {
+            if(pistasAbertas < 3 && !opcModo) {
+                pistasAbertas++;
+                const q = gamePool[currentIdx];
+                document.getElementById("pistas-list").innerHTML += `<div class="pista-item">${pistasAbertas}ª PISTA: ${q.p[pistasAbertas-1]}</div>`;
+            }
+            turn = (turn + 1) % numTeams;
+            updateModality();
+            updateUI();
+        } else {
+            finalizarPergunta();
+        }
+        
+        document.getElementById("answer-input").value = "";
+        setTimeout(() => document.getElementById("feedback-msg").innerText = "", 1200);
+    }
+
+    function finalizarPergunta() {
+        document.getElementById("feedback-msg").innerText = "⌛ NINGUÉM ACERTOU";
+        setTimeout(() => {
+            currentIdx++;
+            startingTeamOfQuestion = (startingTeamOfQuestion + 1) % numTeams;
+            startQuestion();
+        }, 1500);
+    }
+
+    function success() {
+        document.getElementById("feedback-msg").innerText = "✅ CORRETO!";
+        document.getElementById("feedback-msg").style.color = "var(--green)";
+        scores[turn] += {1:20, 2:15, 3:10}[pistasAbertas] || 10;
+        document.getElementById(`s${turn}`).innerText = scores[turn];
+        setTimeout(() => {
+            currentIdx++;
+            startingTeamOfQuestion = (startingTeamOfQuestion + 1) % numTeams;
+            startQuestion();
+        }, 1500);
+    }
+
+    function updateUI() {
+        document.getElementById("turn-indicator").innerText = `VEZ DA EQUIPE: ${teamNames[turn]}`;
+        for(let i=0; i<numTeams; i++) document.getElementById(`box${i}`).classList.toggle("active", i === turn);
+        document.getElementById("info-pista").innerText = `VALENDO ${ {1:20, 2:15, 3:10}[pistasAbertas] || 10 } PONTOS`;
+    }
+
+    function showEnd() {
+        document.getElementById("game-screen").style.display = "none";
+        document.getElementById("status-bar").style.display = "none";
+        document.getElementById("end-screen").style.display = "block";
+        let winIdx = scores.indexOf(Math.max(...scores));
+        document.getElementById("winner-text").innerText = `🏆 A EQUIPE ${teamNames[winIdx]} VENCEU!`;
+    }
+
+    adjustTeamInputs();
+</script>
+</body>
+</html>
